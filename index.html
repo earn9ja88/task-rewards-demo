@@ -696,5 +696,81 @@ async function initialize() {
 }
 initialize();
 </script>
+
+<style>
+#earn9jaToast {
+  display: none;
+  position: fixed;
+  left: 14px;
+  bottom: 82px;
+  z-index: 99999;
+  width: calc(100% - 28px);
+  max-width: 340px;
+  background: white;
+  color: #26352e;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border-left: 5px solid #16a34a;
+  box-shadow: 0 8px 28px #0003;
+  font-family: Arial, sans-serif;
+}
+#earn9jaToast.show {
+  display: block;
+  animation: earnToastIn .35s ease-out;
+}
+#earn9jaToast .message {
+  font-weight: bold;
+  line-height: 1.4;
+}
+#earn9jaToast .time {
+  margin-top: 6px;
+  color: #78847d;
+  font-size: 12px;
+}
+@keyframes earnToastIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+</style>
+
+<div id="earn9jaToast" role="status" aria-live="polite">
+  <div class="message" id="earn9jaToastText"></div>
+  <div class="time">Recently</div>
+</div>
+
+<script>
+(function () {
+  const notices = [
+    "David successfully withdrew ₦150,000",
+    "Emeka successfully withdrew ₦300,000",
+    "Chisom successfully withdrew ₦500,000",
+    "Usman successfully withdrew ₦100,000"
+  ];
+
+  const box = document.getElementById("earn9jaToast");
+  const message = document.getElementById("earn9jaToastText");
+
+  if (!box || !message) return;
+
+  let index = 0;
+
+  function showNotice() {
+    message.textContent = notices[index];
+    box.classList.add("show");
+
+    setTimeout(() => {
+      box.classList.remove("show");
+    }, 5000);
+
+    index = (index + 1) % notices.length;
+  }
+
+  setTimeout(() => {
+    showNotice();
+    setInterval(showNotice, 11000);
+  }, 4500);
+})();
+</script>
+
 </body>
 </html>
