@@ -345,7 +345,7 @@ async function forgotPassword() {
   const email = document.getElementById("loginEmail").value.trim();
   if(!email) return message("Enter your registered email address first.");
   try {
-    const {error} = await db.auth.resetPasswordForEmail(email,{redirectTo:"https://earn9ja88.github.io/task-rewards-demo/"});
+    const {error} = await db.auth.resetPasswordForEmail(email,{redirectTo:"https://earn9ja.pages.dev/"});
     if(error) throw error;
     message("Password reset link sent! Check your email inbox and spam folder.");
   } catch(error) {
@@ -400,7 +400,7 @@ async function register() {
     button.textContent = "Creating account...";
     const {data,error} = await db.auth.signUp({
       email,password,
-      options:{emailRedirectTo:"https://earn9ja88.github.io/task-rewards-demo/",data:{full_name:name,phone:phone}}
+      options:{emailRedirectTo:"https://earn9ja.pages.dev/",data:{full_name:name,phone:phone}}
     });
     if(error) throw error;
     if(data.session) {
@@ -459,7 +459,10 @@ async function loadDashboard(user) {
   document.getElementById("profileEmail").textContent = user.email;
   document.getElementById("profilePhone").textContent = profile.phone || user.user_metadata?.phone || "Not provided";
   document.getElementById("profileRole").textContent = profile.role === "admin" ? "Administrator" : "Registered Member";
-  document.getElementById("referralLink").value = location.origin + location.pathname + "?ref=" + encodeURIComponent(user.id);
+  const {data:myReferral} = await db.from("referral_codes").select("code").eq("user_id",user.id).maybeSingle();
+  document.getElementById("referralLink").value = myReferral?.code
+    ? location.origin + location.pathname + "?ref=" + encodeURIComponent(myReferral.code)
+    : "Referral code is being prepared. Refresh shortly.";
   if(profile.role === "admin") {
     document.getElementById("adminPanel").classList.remove("hidden");
     await loadUsers();
@@ -490,9 +493,14 @@ async function loadTasks() {
 }
 
 async function submitTask(id) {
-  const {error} = await db.from("task_submissions").insert({user_id:currentUser.id,task_id:id,proof:"Task completed"});
+  const proof = prompt("Enter your proof of completion (evidence details or a public screenshot/link):");
+  if(proof === null) return;
+  if(proof.trim().length < 8) return message("Please provide meaningful proof before submitting.");
+  const {error} = await db.from("task_submissions").insert({
+    user_id:currentUser.id, task_id:id, proof:proof.trim(), status:"pending"
+  });
   if(error) return message("Submission failed: " + error.message);
-  message("Task submitted successfully for review.");
+  message("Proof submitted. Your task will be reviewed by an administrator.");
   await loadMySubmissions();
 }
 
@@ -695,106 +703,6 @@ async function initialize() {
   }
 }
 initialize();
-</script>
-
-<style>
-#earn9jaToast {
-  display: none;
-  position: fixed;
-  left: 14px;
-  bottom: 82px;
-  z-index: 99999;
-  width: calc(100% - 28px);
-  max-width: 340px;
-  background: white;
-  color: #26352e;
-  padding: 14px 16px;
-  border-radius: 14px;
-  border-left: 5px solid #16a34a;
-  box-shadow: 0 8px 28px #0003;
-  font-family: Arial, sans-serif;
-}
-#earn9jaToast.show {
-  display: block;
-  animation: earnToastIn .35s ease-out;
-}
-#earn9jaToast .message {
-  display: block;
-  background: transparent;
-  padding: 0;
-  margin: 0;
-  color: #26352e;
-  font-weight: bold;
-  line-height: 1.4;
-}
-#earn9jaToast .time {
-  margin-top: 6px;
-  color: #78847d;
-  font-size: 12px;
-}
-@keyframes earnToastIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-</style>
-
-<div id="earn9jaToast" role="status" aria-live="polite">
-  <div class="message" id="earn9jaToastText"></div>
-  <div class="time">Recently</div>
-</div>
-
-<script>
-(function () {
-  const notices = [
-  "David successfully withdrew ₦150,000",
-  "Emeka successfully withdrew ₦300,000",
-  "Chi successfully withdrew ₦500,000",
-  "Usman successfully withdrew ₦100,000",
-  "Adewale successfully withdrew ₦150,000",
-  "Oluwaseun successfully withdrew ₦250,000",
-  "Temitope successfully withdrew ₦180,000",
-  "Abiodun successfully withdrew ₦300,000",
-  "Olumide successfully withdrew ₦120,000",
-  "Yetunde successfully withdrew ₦450,000",
-  "Adesola successfully withdrew ₦200,000",
-  "Babatunde successfully withdrew ₦350,000",
-  "Folake successfully withdrew ₦100,000",
-  "Ayomide successfully withdrew ₦500,000",
-  "Chinedu successfully withdrew ₦220,000",
-  "Chiamaka successfully withdrew ₦400,000",
-  "Chukwuemeka successfully withdrew ₦150,000",
-  "Adaeze successfully withdrew ₦280,000",
-  "Obinna successfully withdrew ₦350,000",
-  "Nneka successfully withdrew ₦180,000",
-  "Kelechi successfully withdrew ₦600,000",
-  "Ifeoma successfully withdrew ₦250,000",
-  "Somtochukwu successfully withdrew ₦450,000",
-  "Uchechi successfully withdrew ₦320,000"
-];
-
-  const box = document.getElementById("earn9jaToast");
-  const message = document.getElementById("earn9jaToastText");
-
-  if (!box || !message) return;
-
-  let index = 0;
-
-  function showNotice() {
-    message.textContent = notices[index];
-    box.classList.add("show");
-
-    setTimeout(() => {
-      box.classList.remove("show");
-    }, 5000);
-
-    index = (index + 1) % notices.length;
-  }
-
-  setTimeout(() => {
-    showNotice();
-    setInterval(showNotice, 11000);
-  }, 4500);
-})();
 </script>
 
 </body>
