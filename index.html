@@ -419,7 +419,7 @@ async function register() {
     button.textContent = "Creating account...";
     const {data,error} = await db.auth.signUp({
       email,password,
-      options:{emailRedirectTo:"https://earn9ja.pages.dev/",data:{full_name:name,phone:phone}}
+      options:{emailRedirectTo:location.origin + location.pathname + (new URLSearchParams(location.search).get("ref") ? "?ref=" + encodeURIComponent(new URLSearchParams(location.search).get("ref")) : ""),data:{full_name:name,phone:phone}}
     });
     if(error) throw error;
     if(data.session) {
@@ -673,6 +673,13 @@ async function activateAdvertiserCampaign(id,currency) {
   const amount = Number(amountText);
   if(!Number.isFinite(amount) || amount <= 0) return message("Enter a valid confirmed payment amount.");
   if(!confirm("Confirm that this payment has cleared into the business account and activate the campaign?")) return;
+  const {data:campaignDetails,error:detailsError} = await db.from("advertiser_campaigns")
+    .select("advertiser_id,reward_per_completion,max_completions")
+    .eq("id",id).eq("status","pending_funding").single();
+  if(detailsError) return message("Campaign lookup failed: " + detailsError.message);
+  if(amount < Number(campaignDetails.reward_per_completion) * Number(campaignDetails.max_completions)) {
+    return message("The confirmed payment is too small to cover the campaign's promised rewards.");
+  }
   const {data:campaign,error:campaignError} = await db.from("advertiser_campaigns")
     .update({budget_funded:amount,payment_reference:reference.trim(),funded_at:new Date().toISOString(),status:"active",updated_at:new Date().toISOString()})
     .eq("id",id).eq("status","pending_funding").select("advertiser_id").single();
