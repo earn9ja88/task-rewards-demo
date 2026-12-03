@@ -362,9 +362,10 @@ async function loadLatestVerifiedActivity() {
     if(!activityFeedItems.length) return;
     const event = activityFeedItems[activityFeedIndex % activityFeedItems.length];
     activityFeedIndex++;
+    const firstName = String(event.first_name || "Member").trim().split(/\\s+/)[0];
     const currency = event.currency || "NGN";
     const amount = Number(event.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-    showActivityPopup("VERIFIED EARN9JA ACTIVITY", `A member: ${event.event_title} — ${currency} ${amount}.`);
+    showActivityPopup("VERIFIED WITHDRAWAL", `${firstName} successfully withdrew ${currency} ${amount} from EARN9JA.`);
   };
   clearInterval(activityFeedTimer);
   setTimeout(displayNext, 1800);
