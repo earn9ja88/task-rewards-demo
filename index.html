@@ -209,6 +209,19 @@ footer { text-align:center; color:var(--muted); padding:20px; font-size:12px; }
     <div class="admin-title"><h2>Administrator Dashboard</h2><p>Manage EARN9JA</p></div>
     <div class="card"><h2 class="title">Registered Members</h2><div id="users">Loading...</div></div>
     <div class="card">
+      <h2 class="title">Credit Member Wallet</h2>
+      <p class="muted">Admin-only wallet crediting for platform testing. Every credit is recorded in the member's transaction history.</p>
+      <label for="creditMember">Select member</label>
+      <select id="creditMember" style="width:100%;padding:14px;border:1px solid #dce5df;border-radius:11px;margin:7px 0;font-size:15px">
+        <option value="">Loading members...</option>
+      </select>
+      <label for="creditAmount">Amount (₦)</label>
+      <input id="creditAmount" type="number" min="1" step="0.01" placeholder="Enter amount">
+      <label for="creditReason">Reason</label>
+      <input id="creditReason" maxlength="240" placeholder="e.g. Wallet workflow test">
+      <button class="primary" onclick="adminCreditWallet()">CREDIT MEMBER WALLET</button>
+    </div>
+    <div class="card">
       <h2 class="title">Advertiser Campaigns</h2>
       <p class="muted">Create a campaign after agreeing its budget with an advertiser. Activate it only after you have independently confirmed payment.</p>
       <input id="campaignAdvertiserName" placeholder="Advertiser / business name">
@@ -530,11 +543,35 @@ async function copyReferral() {
 
 async function loadUsers() {
   const box = document.getElementById("users");
-  const {data,error} = await db.from("profiles").select("id,full_name,role,created_at").order("created_at",{ascending:false});
-  if(error) { box.textContent = error.message; return; }
+  const picker = document.getElementById("creditMember");
+  const {data,error} = await db.from("profiles").select("id,full_name,email,role,created_at").order("created_at",{ascending:false});
+  if(error) { box.textContent = error.message; if(picker) picker.innerHTML = '<option value="">Unable to load members</option>'; return; }
   box.innerHTML = data.length ? data.map(u => `
-    <div class="item"><strong>${escapeHTML(u.full_name)}</strong><p>${escapeHTML(u.role)}</p></div>
+    <div class="item"><strong>${escapeHTML(u.full_name || "Member")}</strong><p>${escapeHTML(u.email || "")}</p><p>${escapeHTML(u.role)}</p></div>
   `).join("") : "No registered members.";
+  if(picker) picker.innerHTML = '<option value="">Choose a member</option>' + data.map(u =>
+    `<option value="${escapeHTML(u.id)}">${escapeHTML(u.full_name || "Member")} — ${escapeHTML(u.email || u.id)}</option>`
+  ).join("");
+}
+
+async function adminCreditWallet() {
+  if(currentProfile?.role !== "admin") return message("Administrator access required.");
+  const userId = document.getElementById("creditMember").value;
+  const amount = Number(document.getElementById("creditAmount").value);
+  const reason = document.getElementById("creditReason").value.trim();
+  if(!userId) return message("Select a member first.");
+  if(!Number.isFinite(amount) || amount <= 0) return message("Enter a valid amount.");
+  if(!reason) return message("Enter a reason for this credit.");
+  if(!confirm("Credit ₦" + amount.toLocaleString("en-NG") + " to the selected member's wallet?")) return;
+  const {data,error} = await db.rpc("admin_credit_wallet",{
+    p_user_id:userId,p_amount:amount,p_reason:reason
+  });
+  if(error) return message("Wallet credit failed: " + error.message);
+  document.getElementById("creditAmount").value = "";
+  document.getElementById("creditReason").value = "";
+  message("Wallet credited successfully. The transaction has been recorded.");
+  await loadUsers();
+  if(currentUser?.id === userId) await loadTransactions();
 }
 
 async function createTask() {
