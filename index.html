@@ -254,7 +254,11 @@ footer { color:#718078; }
       <label>Withdrawal amount (₦)</label>
       <input id="withdrawAmount" type="number" min="1" placeholder="Enter amount">
       <label>Withdrawal method</label>
-      <select id="withdrawMethod" onchange="toggleWithdrawalFields()" style="width:100%;padding:14px;border:1px solid #dce5df;border-radius:11px;margin:7px 0;font-size:15px">
+      <div id="withdrawalMethodBrand" style="display:flex;align-items:center;gap:11px;padding:12px;margin:7px 0 9px;border:1px solid #dce5df;border-radius:12px;background:#f8fbfa">
+        <span id="withdrawalBrandMark" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:11px;background:#087b55;color:#fff;font-weight:800;font-size:20px;letter-spacing:-1px">O</span>
+        <span style="display:flex;flex-direction:column;gap:2px"><strong id="withdrawalBrandName" style="font-size:15px;color:#17231f">OPay</strong><small id="withdrawalBrandNote" style="color:#66736d">Withdraw to your OPay account</small></span>
+      </div>
+      <select id="withdrawMethod" onchange="toggleWithdrawalFields()" style="width:100%;padding:14px;border:1px solid #dce5df;border-radius:11px;margin:0 0 7px;font-size:15px">
         <option value="opay">OPay</option><option value="palmpay">PalmPay</option><option value="usdt_trc20">USDT (TRC20)</option>
       </select>
       <div id="bankWithdrawalFields">
@@ -722,6 +726,20 @@ function toggleWithdrawalFields() {
   const method = document.getElementById("withdrawMethod").value;
   document.getElementById("bankWithdrawalFields").classList.toggle("hidden",method === "usdt_trc20");
   document.getElementById("cryptoWithdrawalFields").classList.toggle("hidden",method !== "usdt_trc20");
+  const mark = document.getElementById("withdrawalBrandMark");
+  const name = document.getElementById("withdrawalBrandName");
+  const note = document.getElementById("withdrawalBrandNote");
+  const brand = {
+    opay: { mark: "O", name: "OPay", note: "Withdraw to your OPay account", color: "#087b55" },
+    palmpay: { mark: "P", name: "PalmPay", note: "Withdraw to your PalmPay account", color: "#6035b5" },
+    usdt_trc20: { mark: "₮", name: "USDT · TRC20", note: "Withdraw to a TRC20 wallet address", color: "#26a17b" }
+  }[method];
+  if(mark && name && note && brand) {
+    mark.textContent = brand.mark;
+    mark.style.background = brand.color;
+    name.textContent = brand.name;
+    note.textContent = brand.note;
+  }
 }
 
 async function submitWithdrawal() {
