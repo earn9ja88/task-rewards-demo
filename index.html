@@ -365,7 +365,7 @@ async function loadLatestVerifiedActivity() {
     const firstName = String(event.first_name || "Member").trim().split(/\s+/)[0];
     const currency = event.currency || "NGN";
     const amount = Number(event.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-    showActivityPopup("VERIFIED WITHDRAWAL", `${firstName} successfully withdrew ${currency} ${amount} from EARN9JA.`);
+    showActivityPopup("VERIFIED WITHDRAWAL", `${firstName} ${event.event_title || "requested a withdrawal"} ${currency} ${amount} from EARN9JA.`);
   };
   clearInterval(activityFeedTimer);
   setTimeout(displayNext, 1800);
