@@ -731,7 +731,7 @@ async function submitWithdrawal() {
   const accountNumber = document.getElementById("withdrawAccountNumber").value.trim();
   const walletAddress = document.getElementById("withdrawWalletAddress").value.trim();
   if(!Number.isFinite(amount) || amount <= 0) return message("Enter a valid withdrawal amount.");
-  if(amount < 100000) return message("Minimum withdrawal is ₦100,000.");
+  if(amount < 80100) return message("Minimum withdrawal is ₦80,100.");
   if(method === "usdt_trc20" && !walletAddress) return message("Enter your USDT TRC20 wallet address.");
   if(method !== "usdt_trc20" && (!accountName || !accountNumber)) return message("Enter your account name and account number.");
   if(amount > currentBalance) return message("Insufficient wallet balance.");
