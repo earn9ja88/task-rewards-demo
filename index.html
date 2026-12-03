@@ -153,7 +153,7 @@ footer { text-align:center; color:var(--muted); padding:20px; font-size:12px; }
     </div>
   </div>
 
-  <div id="tasksPage" class="page hidden"><div class="card"><h2 class="title">🎯 Available Tasks</h2><div id="tasks">Loading tasks...</div></div></div>
+  <div id="tasksPage" class="page hidden"><div class="card"><h2 class="title">🎯 Available Tasks</h2><p class="muted">Browse general and sponsored social-media work. Submit genuine proof for administrator review. Rewards are paid only from funded campaigns.</p><div id="tasks">Loading tasks...</div></div></div>
   <div id="historyPage" class="page hidden">
     <div class="card"><h2 class="title">💰 Transaction History</h2><div id="transactions">Loading transactions...</div></div>
     <div class="card"><h2 class="title">📋 My Submissions</h2><div id="mySubmissions">Loading submissions...</div></div>
@@ -216,6 +216,15 @@ footer { text-align:center; color:var(--muted); padding:20px; font-size:12px; }
       <input id="campaignAdvertiserCountry" placeholder="Advertiser country">
       <input id="campaignTitle" placeholder="Campaign title">
       <textarea id="campaignDescription" placeholder="Campaign instructions and proof requirements"></textarea>
+      <label for="campaignCategory">Task category</label>
+      <select id="campaignCategory" style="width:100%;padding:14px;border:1px solid #dce5df;border-radius:11px;margin:7px 0;font-size:15px" onchange="toggleCampaignSocialFields()"><option value="general">General task</option><option value="social_media">Social media sponsored task</option></select>
+      <div id="campaignSocialFields" class="hidden">
+        <label for="campaignPlatform">Social platform</label>
+        <select id="campaignPlatform" style="width:100%;padding:14px;border:1px solid #dce5df;border-radius:11px;margin:7px 0;font-size:15px"><option value="whatsapp">WhatsApp</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="telegram">Telegram</option><option value="x">X</option></select>
+        <label for="campaignTaskType">Sponsored work type</label>
+        <select id="campaignTaskType" style="width:100%;padding:14px;border:1px solid #dce5df;border-radius:11px;margin:7px 0;font-size:15px"><option value="sponsored_post">Original sponsored post / status</option><option value="original_video">Sponsored video / reel</option><option value="survey">Survey</option><option value="product_feedback">Product feedback / review</option><option value="product_test">Product testing</option><option value="disclosed_referral">Disclosed referral</option><option value="community_post">Approved community contribution</option></select>
+        <p class="muted">Tasks must involve genuine sponsored work, original content or useful feedback. EARN9JA will not pay for artificial likes, follows, comments or subscriptions.</p>
+      </div>
       <div class="form-row">
         <input id="campaignReward" type="number" min="1" step="0.01" placeholder="Reward per verified completion">
         <input id="campaignBudget" type="number" min="1" step="0.01" placeholder="Advertiser budget">
@@ -249,6 +258,11 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let currentUser = null;
 let currentProfile = null;
 let currentBalance = 0;
+
+function toggleCampaignSocialFields() {
+  const social = document.getElementById("campaignCategory")?.value === "social_media";
+  document.getElementById("campaignSocialFields")?.classList.toggle("hidden",!social);
+}
 
 function message(text) {
   const box = document.getElementById("message");
@@ -434,6 +448,9 @@ async function loadTasks() {
   const {data,error} = await db.from("tasks").select("*").eq("status","active").order("created_at",{ascending:false});
   if(error) { box.textContent = "Unable to load tasks: " + error.message; return; }
   box.innerHTML = data.length ? data.map(task => {
+    const social = task.task_category === "social_media";
+    const platformName = ({whatsapp:"WhatsApp",facebook:"Facebook",instagram:"Instagram",tiktok:"TikTok",youtube:"YouTube",telegram:"Telegram",x:"X"})[task.platform] || "General";
+    const typeName = ({sponsored_post:"Sponsored post / status",original_video:"Sponsored video / reel",survey:"Survey",product_feedback:"Product feedback",product_test:"Product testing",disclosed_referral:"Disclosed referral",community_post:"Community contribution",standard:"Standard task"})[task.task_type] || "Sponsored task";
     const description = escapeHTML(task.description).replace(
       /(https?:\/\/[^\s<]+)/g,
       '<a href="$1" target="_blank" rel="noopener noreferrer" style="color:#087cff;text-decoration:underline;">$1</a>'
@@ -441,6 +458,7 @@ async function loadTasks() {
     return `
       <div class="task">
         <h3 style="font-weight:bold;color:#075b42">${escapeHTML(task.title)}</h3>
+        <p style="margin:7px 0;color:#66736d;font-size:12px;font-weight:bold">${social ? "📣 SOCIAL MEDIA · " + escapeHTML(platformName.toUpperCase()) + " · " + escapeHTML(typeName) : "GENERAL TASK"}</p>
         <p style="margin-top:8px">${description}</p>
         <p class="reward">Reward: ₦${Number(task.reward).toLocaleString("en-NG")}</p>
         <button class="primary" onclick="submitTask(${Number(task.id)})">Submit Task</button>
@@ -545,6 +563,9 @@ async function createAdvertiserCampaign() {
   const budget = Number(document.getElementById("campaignBudget").value);
   const currency = document.getElementById("campaignCurrency").value.trim().toUpperCase();
   const maxCompletions = Number(document.getElementById("campaignMax").value);
+  const category = document.getElementById("campaignCategory").value;
+  const platform = category === "social_media" ? document.getElementById("campaignPlatform").value : "none";
+  const taskType = category === "social_media" ? document.getElementById("campaignTaskType").value : "standard";
   if(!businessName || !title || !description || !Number.isFinite(reward) || reward <= 0 ||
      !Number.isFinite(budget) || budget < reward || !/^[A-Z]{3}$/.test(currency) ||
      !Number.isInteger(maxCompletions) || maxCompletions < 1) {
@@ -568,6 +589,7 @@ async function createAdvertiserCampaign() {
 
   const {error:taskError} = await db.from("tasks").insert({
     title,description,reward,reward_currency:currency,campaign_id:campaign.id,
+    task_category:category,platform,task_type:taskType,
     max_completions:maxCompletions,status:"inactive"
   });
   if(taskError) return message("Campaign saved, but task setup failed: " + taskError.message);
