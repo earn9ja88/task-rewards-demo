@@ -167,7 +167,6 @@ footer { color:#718078; }
 </header>
 <main class="container">
 <div id="message" class="message"></div>
-<div id="activityPopup" class="activity-popup hidden" role="status" aria-live="polite"><button type="button" onclick="dismissActivityPopup()" aria-label="Dismiss">&times;</button><strong id="activityPopupTitle">EARN9JA ACTIVITY</strong><p id="activityPopupText"></p></div>
 <section id="auth" class="card auth-card">
   <div id="loginForm">
     <h2>Welcome Back!</h2>
@@ -331,45 +330,6 @@ function message(text) {
   box.textContent = text;
   box.style.display = "block";
   window.scrollTo({top:0,behavior:"smooth"});
-}
-
-let activityPopupTimer = null;
-let activityFeedTimer = null;
-let activityFeedItems = [];
-let activityFeedIndex = 0;
-
-function showActivityPopup(title, text) {
-  document.getElementById("activityPopupTitle").textContent = title;
-  document.getElementById("activityPopupText").textContent = text;
-  const popup = document.getElementById("activityPopup");
-  popup.classList.remove("hidden");
-  clearTimeout(activityPopupTimer);
-  activityPopupTimer = setTimeout(dismissActivityPopup, 7000);
-}
-
-function dismissActivityPopup() {
-  const popup = document.getElementById("activityPopup");
-  if(popup) popup.classList.add("hidden");
-  clearTimeout(activityPopupTimer);
-}
-
-async function loadLatestVerifiedActivity() {
-  const {data,error} = await db.rpc("get_public_activity_feed");
-  if(error || !Array.isArray(data) || !data.length) return;
-  activityFeedItems = data;
-  activityFeedIndex = 0;
-  const displayNext = () => {
-    if(!activityFeedItems.length) return;
-    const event = activityFeedItems[activityFeedIndex % activityFeedItems.length];
-    activityFeedIndex++;
-    const firstName = String(event.first_name || "Member").trim().split(/\s+/)[0];
-    const currency = event.currency || "NGN";
-    const amount = Number(event.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-    showActivityPopup("VERIFIED WITHDRAWAL", `${firstName} ${event.event_title || "requested a withdrawal"} ${currency} ${amount} from EARN9JA.`);
-  };
-  clearInterval(activityFeedTimer);
-  setTimeout(displayNext, 1800);
-  activityFeedTimer = setInterval(displayNext, 12000);
 }
 
 function escapeHTML(value) {
@@ -542,7 +502,6 @@ async function loadDashboard(user) {
   }
   showPage("homePage");
   await Promise.all([loadTasks(),loadMySubmissions(),loadTransactions(),loadMyWithdrawals()]);
-  await loadLatestVerifiedActivity();
 }
 
 async function loadTasks() {
@@ -858,7 +817,6 @@ async function approveSubmission(id) {
 
 async function initialize() {
   try {
-    await loadLatestVerifiedActivity();
     const {data,error} = await db.auth.getSession();
     if(error) throw error;
     if(data.session) await loadDashboard(data.session.user);
