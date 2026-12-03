@@ -334,18 +334,17 @@ function message(text) {
 }
 
 let activityPopupTimer = null;
+let activityFeedTimer = null;
+let activityFeedItems = [];
+let activityFeedIndex = 0;
 
-function showActivityPopup(title, text, eventKey) {
-  if(!currentUser || !eventKey) return;
-  const storageKey = "earn9ja_seen_activity_" + currentUser.id;
-  if(localStorage.getItem(storageKey) === eventKey) return;
-  localStorage.setItem(storageKey, eventKey);
+function showActivityPopup(title, text) {
   document.getElementById("activityPopupTitle").textContent = title;
   document.getElementById("activityPopupText").textContent = text;
   const popup = document.getElementById("activityPopup");
   popup.classList.remove("hidden");
   clearTimeout(activityPopupTimer);
-  activityPopupTimer = setTimeout(dismissActivityPopup, 8000);
+  activityPopupTimer = setTimeout(dismissActivityPopup, 7000);
 }
 
 function dismissActivityPopup() {
@@ -355,29 +354,21 @@ function dismissActivityPopup() {
 }
 
 async function loadLatestVerifiedActivity() {
-  if(!currentUser) return;
-  const [creditResult, paidResult] = await Promise.all([
-    db.from("transactions").select("id,amount,currency,description,created_at")
-      .eq("user_id",currentUser.id).eq("transaction_type","credit")
-      .order("created_at",{ascending:false}).limit(1),
-    db.from("withdrawal_requests").select("id,amount,currency,updated_at,created_at")
-      .eq("user_id",currentUser.id).eq("status","paid")
-      .order("updated_at",{ascending:false}).limit(1)
-  ]);
-  const credit = !creditResult.error ? creditResult.data?.[0] : null;
-  const payout = !paidResult.error ? paidResult.data?.[0] : null;
-  const creditTime = credit ? new Date(credit.created_at).getTime() : 0;
-  const payoutTime = payout ? new Date(payout.updated_at || payout.created_at).getTime() : 0;
-  if(!credit && !payout) return;
-  if(payout && payoutTime > creditTime) {
-    const currency = payout.currency || "NGN";
-    const amount = Number(payout.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-    showActivityPopup("WITHDRAWAL CONFIRMED", `Your withdrawal of ${currency} ${amount} has been marked as paid.`, "withdrawal-" + payout.id + "-" + (payout.updated_at || payout.created_at));
-  } else if(credit) {
-    const currency = credit.currency || "NGN";
-    const amount = Number(credit.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-    showActivityPopup("WALLET CREDIT CONFIRMED", `Your EARN9JA wallet received ${currency} ${amount}.`, "credit-" + credit.id);
-  }
+  const {data,error} = await db.rpc("get_public_activity_feed");
+  if(error || !Array.isArray(data) || !data.length) return;
+  activityFeedItems = data;
+  activityFeedIndex = 0;
+  const displayNext = () => {
+    if(!activityFeedItems.length) return;
+    const event = activityFeedItems[activityFeedIndex % activityFeedItems.length];
+    activityFeedIndex++;
+    const currency = event.currency || "NGN";
+    const amount = Number(event.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    showActivityPopup("VERIFIED EARN9JA ACTIVITY", `A member: ${event.event_title} — ${currency} ${amount}.`);
+  };
+  clearInterval(activityFeedTimer);
+  setTimeout(displayNext, 1800);
+  activityFeedTimer = setInterval(displayNext, 12000);
 }
 
 function escapeHTML(value) {
