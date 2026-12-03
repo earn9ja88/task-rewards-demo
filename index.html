@@ -295,7 +295,7 @@ async function forgotPassword() {
   const email = document.getElementById("loginEmail").value.trim();
   if(!email) return message("Enter your registered email address first.");
   try {
-    const {error} = await db.auth.resetPasswordForEmail(email,{redirectTo:"https://earn9ja.pages.dev/"});
+    const {error} = await db.auth.resetPasswordForEmail(email,{redirectTo:"https://earn9ja88.github.io/task-rewards-demo/"});
     if(error) throw error;
     message("Password reset link sent! Check your email inbox and spam folder.");
   } catch(error) {
