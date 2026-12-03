@@ -228,7 +228,7 @@ footer { color:#718078; }
     <div class="card">
       <h2 class="title">👥 Invite Friends</h2>
       <p>Invite friends to discover EARN9JA.</p>
-      <p class="muted">Your referral tracking and bonus system will become active after the referral database is configured.</p>
+      <p class="muted">Share your personal referral link. Referral rewards are credited only after the referred member meets the published qualification rules.</p>
       <input id="referralLink" readonly>
       <button class="primary" onclick="copyReferral()">Copy Invitation Link</button>
     </div>
@@ -450,6 +450,11 @@ async function loadDashboard(user) {
     return;
   }
   currentProfile = profile;
+  const incomingReferral = new URLSearchParams(location.search).get("ref");
+  if(incomingReferral) {
+    const {error:referralApplyError} = await db.rpc("apply_referral_code",{p_code:incomingReferral});
+    if(!referralApplyError) history.replaceState({}, "", location.pathname);
+  }
   document.getElementById("auth").classList.add("hidden");
   document.getElementById("dashboard").classList.remove("hidden");
   document.getElementById("bottomNav").classList.remove("hidden");
