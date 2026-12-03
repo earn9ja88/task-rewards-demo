@@ -277,6 +277,25 @@ footer { color:#718078; }
       <input id="taskReward" type="number" min="1" placeholder="Reward in Naira">
       <button class="primary" onclick="createTask()">Publish Task</button>
     </div>
+    <div class="card">
+      <h2 class="title">Advertiser Campaigns</h2>
+      <p class="muted">Create a campaign after agreeing its budget with an advertiser. Activate it only after you have independently confirmed payment.</p>
+      <input id="campaignAdvertiserName" placeholder="Advertiser / business name">
+      <input id="campaignAdvertiserEmail" type="email" placeholder="Advertiser contact email">
+      <input id="campaignAdvertiserCountry" placeholder="Advertiser country">
+      <input id="campaignTitle" placeholder="Campaign title">
+      <textarea id="campaignDescription" placeholder="Campaign instructions and proof requirements"></textarea>
+      <div class="form-row">
+        <input id="campaignReward" type="number" min="1" step="0.01" placeholder="Reward per verified completion">
+        <input id="campaignBudget" type="number" min="1" step="0.01" placeholder="Advertiser budget">
+      </div>
+      <div class="form-row">
+        <input id="campaignCurrency" maxlength="3" value="NGN" placeholder="Currency code e.g. NGN">
+        <input id="campaignMax" type="number" min="1" placeholder="Maximum completions">
+      </div>
+      <button class="primary" onclick="createAdvertiserCampaign()">Create Funded Campaign Draft</button>
+      <div id="adminCampaigns">Campaigns will appear here.</div>
+    </div>
     <div class="card"><h2 class="title">Task Submissions</h2><div id="adminSubmissions">Loading...</div></div>
     <div class="card"><h2 class="title">Withdrawal Requests</h2><div id="adminWithdrawals">Loading...</div></div>
   </section>
@@ -473,6 +492,7 @@ async function loadDashboard(user) {
     await loadUsers();
     await loadAdminSubmissions();
     await loadAdminWithdrawals();
+    await loadAdminCampaigns();
   }
   showPage("homePage");
   await Promise.all([loadTasks(),loadMySubmissions(),loadTransactions(),loadMyWithdrawals()]);
@@ -580,6 +600,90 @@ async function createTask() {
   document.getElementById("taskDescription").value = "";
   document.getElementById("taskReward").value = "";
   message("Task published successfully.");
+  await loadTasks();
+}
+
+async function createAdvertiserCampaign() {
+  if(currentProfile?.role !== "admin") return message("Administrator access required.");
+  const businessName = document.getElementById("campaignAdvertiserName").value.trim();
+  const email = document.getElementById("campaignAdvertiserEmail").value.trim();
+  const country = document.getElementById("campaignAdvertiserCountry").value.trim();
+  const title = document.getElementById("campaignTitle").value.trim();
+  const description = document.getElementById("campaignDescription").value.trim();
+  const reward = Number(document.getElementById("campaignReward").value);
+  const budget = Number(document.getElementById("campaignBudget").value);
+  const currency = document.getElementById("campaignCurrency").value.trim().toUpperCase();
+  const maxCompletions = Number(document.getElementById("campaignMax").value);
+  if(!businessName || !title || !description || !Number.isFinite(reward) || reward <= 0 ||
+     !Number.isFinite(budget) || budget < reward || !/^[A-Z]{3}$/.test(currency) ||
+     !Number.isInteger(maxCompletions) || maxCompletions < 1) {
+    return message("Enter valid advertiser, campaign, currency, reward, budget and completion limit details.");
+  }
+  if(budget < reward * maxCompletions) {
+    return message("Campaign budget must cover at least the maximum number of promised completions.");
+  }
+  const {data:advertiser,error:advertiserError} = await db.from("advertisers")
+    .insert({business_name:businessName,email:email || null,country:country || null,status:"pending"})
+    .select("id").single();
+  if(advertiserError) return message("Advertiser creation failed: " + advertiserError.message);
+
+  const {data:campaign,error:campaignError} = await db.from("advertiser_campaigns")
+    .insert({
+      advertiser_id:advertiser.id,campaign_name:title,description,currency,
+      reward_per_completion:reward,budget_funded:0,max_completions:maxCompletions,
+      status:"pending_funding"
+    }).select("id").single();
+  if(campaignError) return message("Campaign draft failed: " + campaignError.message);
+
+  const {error:taskError} = await db.from("tasks").insert({
+    title,description,reward,reward_currency:currency,campaign_id:campaign.id,
+    max_completions:maxCompletions,status:"inactive"
+  });
+  if(taskError) return message("Campaign saved, but task setup failed: " + taskError.message);
+
+  ["campaignAdvertiserName","campaignAdvertiserEmail","campaignAdvertiserCountry","campaignTitle","campaignDescription","campaignReward","campaignBudget","campaignMax"].forEach(id => document.getElementById(id).value = "");
+  message("Campaign draft created. It will not appear to members until payment is confirmed and you activate it.");
+  await loadAdminCampaigns();
+}
+
+async function loadAdminCampaigns() {
+  const box = document.getElementById("adminCampaigns");
+  if(!box) return;
+  const {data,error} = await db.from("advertiser_campaigns")
+    .select("id,campaign_name,currency,reward_per_completion,budget_funded,budget_spent,status,max_completions,completions_count,payment_reference,advertisers(business_name)")
+    .order("created_at",{ascending:false});
+  if(error) { box.textContent = "Unable to load campaigns: " + error.message; return; }
+  box.innerHTML = data.length ? data.map(c => `
+    <div class="item">
+      <strong>${escapeHTML(c.campaign_name)}</strong>
+      <p>Advertiser: ${escapeHTML(c.advertisers?.business_name || "Not available")}</p>
+      <p>Status: <strong>${escapeHTML(c.status)}</strong></p>
+      <p>Funded: ${escapeHTML(c.currency)} ${Number(c.budget_funded).toLocaleString()}</p>
+      <p>Spent: ${escapeHTML(c.currency)} ${Number(c.budget_spent).toLocaleString()}</p>
+      <p>Verified completions: ${Number(c.completions_count)} / ${Number(c.max_completions)}</p>
+      ${c.status === "pending_funding" ? `<button class="primary" onclick="activateAdvertiserCampaign(${Number(c.id)},'${escapeHTML(c.currency)}')">Confirm Payment & Activate</button>` : ""}
+    </div>`).join("") : "No advertiser campaigns yet.";
+}
+
+async function activateAdvertiserCampaign(id,currency) {
+  if(currentProfile?.role !== "admin") return message("Administrator access required.");
+  const reference = prompt("Enter the advertiser payment reference you have independently verified:");
+  if(!reference || !reference.trim()) return message("A verified payment reference is required.");
+  const amountText = prompt("Enter the exact amount received in " + currency + ":");
+  const amount = Number(amountText);
+  if(!Number.isFinite(amount) || amount <= 0) return message("Enter a valid confirmed payment amount.");
+  if(!confirm("Confirm that this payment has cleared into the business account and activate the campaign?")) return;
+  const {data:campaign,error:campaignError} = await db.from("advertiser_campaigns")
+    .update({budget_funded:amount,payment_reference:reference.trim(),funded_at:new Date().toISOString(),status:"active",updated_at:new Date().toISOString()})
+    .eq("id",id).eq("status","pending_funding").select("advertiser_id").single();
+  if(campaignError) return message("Campaign activation failed: " + campaignError.message);
+  const {error:advertiserError} = await db.from("advertisers")
+    .update({status:"active",updated_at:new Date().toISOString()}).eq("id",campaign.advertiser_id);
+  if(advertiserError) return message("Campaign activated; advertiser status update failed: " + advertiserError.message);
+  const {error:taskError} = await db.from("tasks").update({status:"active"}).eq("campaign_id",id);
+  if(taskError) return message("Campaign funded, but its task could not be activated: " + taskError.message);
+  message("Campaign activated. Members can now see its task.");
+  await loadAdminCampaigns();
   await loadTasks();
 }
 
