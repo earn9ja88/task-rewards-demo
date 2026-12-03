@@ -27,6 +27,19 @@ input,textarea { width:100%; padding:14px; border:1px solid #dce5df; border-radi
 .primary { background:var(--green); color:white; padding:14px; border-radius:11px; width:100%; margin-top:10px; }
 .secondary { background:#e8f2ec; color:var(--green); padding:13px; border-radius:11px; width:100%; margin-top:10px; }
 .message { padding:13px; background:#e5f5eb; color:var(--green); border-radius:10px; margin-bottom:15px; display:none; overflow-wrap:anywhere; }
+.activity-popup {
+  position:fixed; z-index:9999; left:16px; right:16px; bottom:90px;
+  max-width:390px; margin-left:auto; background:#073f30; color:#fff;
+  border:1px solid rgba(233,185,73,.55); border-radius:15px;
+  padding:15px 42px 15px 16px; box-shadow:0 12px 35px rgba(0,0,0,.24);
+  animation:activitySlide .35s ease-out;
+}
+.activity-popup strong { display:block; color:#f2c65e; font-size:13px; margin-bottom:5px; }
+.activity-popup p { margin:0; font-size:14px; line-height:1.45; }
+.activity-popup button { position:absolute; right:10px; top:8px; color:#fff; background:transparent; font-size:22px; padding:2px 6px; }
+@keyframes activitySlide { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+@media(min-width:600px) { .activity-popup { left:auto; right:24px; bottom:24px; } }
+
 .title { font-size:20px; font-weight:bold; color:var(--green); margin-bottom:15px; }
 .muted { color:var(--muted); font-size:13px; }
 .auth-card { max-width:440px; margin:35px auto; }
@@ -154,6 +167,7 @@ footer { color:#718078; }
 </header>
 <main class="container">
 <div id="message" class="message"></div>
+<div id="activityPopup" class="activity-popup hidden" role="status" aria-live="polite"><button type="button" onclick="dismissActivityPopup()" aria-label="Dismiss">&times;</button><strong id="activityPopupTitle">EARN9JA ACTIVITY</strong><p id="activityPopupText"></p></div>
 <section id="auth" class="card auth-card">
   <div id="loginForm">
     <h2>Welcome Back!</h2>
@@ -317,6 +331,53 @@ function message(text) {
   box.textContent = text;
   box.style.display = "block";
   window.scrollTo({top:0,behavior:"smooth"});
+}
+
+let activityPopupTimer = null;
+
+function showActivityPopup(title, text, eventKey) {
+  if(!currentUser || !eventKey) return;
+  const storageKey = "earn9ja_seen_activity_" + currentUser.id;
+  if(localStorage.getItem(storageKey) === eventKey) return;
+  localStorage.setItem(storageKey, eventKey);
+  document.getElementById("activityPopupTitle").textContent = title;
+  document.getElementById("activityPopupText").textContent = text;
+  const popup = document.getElementById("activityPopup");
+  popup.classList.remove("hidden");
+  clearTimeout(activityPopupTimer);
+  activityPopupTimer = setTimeout(dismissActivityPopup, 8000);
+}
+
+function dismissActivityPopup() {
+  const popup = document.getElementById("activityPopup");
+  if(popup) popup.classList.add("hidden");
+  clearTimeout(activityPopupTimer);
+}
+
+async function loadLatestVerifiedActivity() {
+  if(!currentUser) return;
+  const [creditResult, paidResult] = await Promise.all([
+    db.from("transactions").select("id,amount,currency,description,created_at")
+      .eq("user_id",currentUser.id).eq("transaction_type","credit")
+      .order("created_at",{ascending:false}).limit(1),
+    db.from("withdrawal_requests").select("id,amount,currency,updated_at,created_at")
+      .eq("user_id",currentUser.id).eq("status","paid")
+      .order("updated_at",{ascending:false}).limit(1)
+  ]);
+  const credit = !creditResult.error ? creditResult.data?.[0] : null;
+  const payout = !paidResult.error ? paidResult.data?.[0] : null;
+  const creditTime = credit ? new Date(credit.created_at).getTime() : 0;
+  const payoutTime = payout ? new Date(payout.updated_at || payout.created_at).getTime() : 0;
+  if(!credit && !payout) return;
+  if(payout && payoutTime > creditTime) {
+    const currency = payout.currency || "NGN";
+    const amount = Number(payout.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    showActivityPopup("WITHDRAWAL CONFIRMED", `Your withdrawal of ${currency} ${amount} has been marked as paid.`, "withdrawal-" + payout.id + "-" + (payout.updated_at || payout.created_at));
+  } else if(credit) {
+    const currency = credit.currency || "NGN";
+    const amount = Number(credit.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    showActivityPopup("WALLET CREDIT CONFIRMED", `Your EARN9JA wallet received ${currency} ${amount}.`, "credit-" + credit.id);
+  }
 }
 
 function escapeHTML(value) {
@@ -489,6 +550,7 @@ async function loadDashboard(user) {
   }
   showPage("homePage");
   await Promise.all([loadTasks(),loadMySubmissions(),loadTransactions(),loadMyWithdrawals()]);
+  await loadLatestVerifiedActivity();
 }
 
 async function loadTasks() {
