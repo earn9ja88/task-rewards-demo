@@ -371,7 +371,7 @@ async function register() {
 async function login() {
   const button = document.getElementById("loginButton");
   try {
-    const email = document.getElementById("loginEmail").value.trim();
+    const email = document.getElementById("loginEmail").value.trim().toLowerCase();
     const password = document.getElementById("loginPassword").value;
     if(!email || !password) return message("Enter your email and password.");
     button.disabled = true;
@@ -639,8 +639,16 @@ async function loadAdminSubmissions() {
     </div>`).join("") : "No submissions yet.";
 }
 
+// Keep password-recovery sessions on the password form instead of opening the dashboard.
+let isPasswordRecoveryFlow =
+  window.location.hash.includes("type=recovery") ||
+  new URLSearchParams(window.location.search).get("type") === "recovery";
+
 db.auth.onAuthStateChange((event,session) => {
-  if(event === "PASSWORD_RECOVERY") showResetPassword();
+  if(event === "PASSWORD_RECOVERY") {
+    isPasswordRecoveryFlow = true;
+    showResetPassword();
+  }
 });
 
 function toggleWithdrawalFields() {
@@ -758,6 +766,10 @@ async function initialize() {
   try {
     const {data,error} = await db.auth.getSession();
     if(error) throw error;
+    if(isPasswordRecoveryFlow) {
+      showResetPassword();
+      return;
+    }
     if(data.session) await loadDashboard(data.session.user);
   } catch(error) {
     message("Connection error: " + error.message);
