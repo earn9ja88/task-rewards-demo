@@ -857,6 +857,7 @@ async function approveSubmission(id) {
 
 async function initialize() {
   try {
+    await loadLatestVerifiedActivity();
     const {data,error} = await db.auth.getSession();
     if(error) throw error;
     if(data.session) await loadDashboard(data.session.user);
