@@ -74,6 +74,62 @@ input,textarea { width:100%; padding:14px; border:1px solid #dce5df; border-radi
 footer { text-align:center; color:var(--muted); padding:20px; font-size:12px; }
 @media(min-width:650px) { .stats { grid-template-columns:repeat(4,1fr); } .container { padding-top:30px; } }
 
+
+/* EARN9JA Bull Market member theme */
+#dashboard.bull-market-theme {
+  position:relative;
+  isolation:isolate;
+  padding:18px;
+  margin:0 -8px;
+  border-radius:24px;
+  background:
+    radial-gradient(ellipse at 88% 8%,rgba(37,190,91,.22),transparent 32%),
+    radial-gradient(ellipse at 8% 48%,rgba(12,112,64,.18),transparent 38%),
+    linear-gradient(145deg,#061d16 0%,#092b1d 48%,#04150f 100%);
+  overflow:hidden;
+}
+#dashboard.bull-market-theme:before {
+  content:"🐂";
+  position:absolute;
+  z-index:-1;
+  right:-18px;
+  top:90px;
+  font-size:clamp(150px,34vw,310px);
+  line-height:1;
+  opacity:.075;
+  filter:drop-shadow(0 0 22px rgba(233,185,73,.45));
+  pointer-events:none;
+}
+#dashboard.bull-market-theme .welcome { color:#fff; }
+#dashboard.bull-market-theme .welcome .muted { color:#b5d4c2; }
+#dashboard.bull-market-theme .welcome h2 { color:#f2ca65; }
+#dashboard.bull-market-theme .card,
+#dashboard.bull-market-theme .stat {
+  background:linear-gradient(145deg,rgba(13,55,37,.96),rgba(7,34,24,.96));
+  color:#f4fff7;
+  border:1px solid rgba(233,185,73,.22);
+  box-shadow:0 12px 28px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.035);
+}
+#dashboard.bull-market-theme .title,
+#dashboard.bull-market-theme .stat-value { color:#f2c65e; }
+#dashboard.bull-market-theme .muted,
+#dashboard.bull-market-theme .stat-label { color:#b4cdbd; }
+#dashboard.bull-market-theme .quick-action {
+  background:linear-gradient(145deg,#124b32,#0a3524);
+  color:#f6d36f;
+  border:1px solid rgba(233,185,73,.2);
+}
+#dashboard.bull-market-theme .task,
+#dashboard.bull-market-theme .item { border-color:rgba(207,232,215,.15); }
+#dashboard.bull-market-theme input,
+#dashboard.bull-market-theme textarea,
+#dashboard.bull-market-theme select {
+  background:#f7fbf8;
+}
+@media(max-width:480px) {
+  #dashboard.bull-market-theme { padding:13px; margin:0 -5px; }
+}
+
 </style>
 </head>
 <body>
@@ -434,6 +490,7 @@ async function loadDashboard(user) {
   }
   document.getElementById("auth").classList.add("hidden");
   document.getElementById("dashboard").classList.remove("hidden");
+  document.getElementById("dashboard").classList.add("bull-market-theme");
   document.getElementById("bottomNav").classList.remove("hidden");
   document.getElementById("welcome").textContent = profile.full_name || user.email;
   document.getElementById("userEmail").textContent = user.email;
