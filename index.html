@@ -272,7 +272,7 @@ footer { text-align:center; color:var(--muted); padding:20px; font-size:12px; }
         <option value="">Loading members...</option>
       </select>
       <label for="creditAmount">Amount (₦)</label>
-      <input id="creditAmount" type="number" min="1" step="0.01" placeholder="Enter amount">
+      <input id="creditAmount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" pattern="[0-9]*([.][0-9]{1,2})?" placeholder="Enter amount (up to ₦100,000,000)">
       <label for="creditReason">Reason</label>
       <input id="creditReason" maxlength="240" placeholder="e.g. Wallet workflow test">
       <button class="primary" onclick="adminCreditWallet()">CREDIT MEMBER WALLET</button>
