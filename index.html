@@ -148,6 +148,7 @@ footer { text-align:center; color:var(--muted); padding:20px; font-size:12px; }
   <div class="card" style="max-width:480px;margin:8vh auto">
     <h2 class="title">📸 Upload Task Proof</h2>
     <p class="muted">Choose a screenshot from your phone or take a photo. JPG, PNG or WebP · maximum 5 MB.</p>
+    <p id="taskProofUploadStatus" role="status" aria-live="polite" style="display:none;padding:11px;border-radius:9px;background:#e8f2ec;color:#075b42;font-size:14px;overflow-wrap:anywhere"></p>
     <label for="taskProofFile">Screenshot / photo</label>
     <input id="taskProofFile" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" style="padding:10px">
     <img id="taskProofPreview" class="hidden" alt="Screenshot preview" style="width:100%;max-height:260px;object-fit:contain;border-radius:12px;margin:8px 0">
@@ -564,6 +565,16 @@ function submitTask(id) {
 function closeTaskProofModal() {
   document.getElementById("proofUploadModal").classList.add("hidden");
   selectedProofTaskId = null;
+  const status = document.getElementById("taskProofUploadStatus");
+  if(status) { status.style.display = "none"; status.textContent = ""; }
+}
+
+function setTaskProofStatus(text, isError = false) {
+  const status = document.getElementById("taskProofUploadStatus");
+  status.textContent = text;
+  status.style.display = "block";
+  status.style.background = isError ? "#fdecea" : "#e8f2ec";
+  status.style.color = isError ? "#a12622" : "#075b42";
 }
 
 document.addEventListener("change", event => {
@@ -584,12 +595,13 @@ async function uploadTaskProof() {
   const file = document.getElementById("taskProofFile").files?.[0];
   const notes = document.getElementById("taskProofNotes").value.trim();
   const button = document.getElementById("taskProofSubmitButton");
-  if(!selectedProofTaskId || !currentUser) return message("Please reopen the task and try again.");
-  if(!file) return message("Please choose a screenshot or take a photo before submitting.");
+  if(!selectedProofTaskId || !currentUser) return setTaskProofStatus("Your login session or task selection has expired. Close this window, reopen the task and try again.",true);
+  if(!file) return setTaskProofStatus("Please choose a screenshot or take a photo before submitting.",true);
   if(!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
-    return message("Choose a JPG, PNG or WebP image no larger than 5 MB.");
+    return setTaskProofStatus("Choose a JPG, PNG or WebP image no larger than 5 MB.",true);
   }
   button.disabled = true;
+  setTaskProofStatus("Uploading your screenshot… please keep this window open.");
   button.textContent = "UPLOADING...";
   try {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
@@ -597,7 +609,8 @@ async function uploadTaskProof() {
     const {error:uploadError} = await db.storage.from("task-proofs").upload(path,file,{
       contentType:file.type,upsert:false
     });
-    if(uploadError) throw uploadError;
+    if(uploadError) throw new Error("Image upload failed: " + uploadError.message);
+    setTaskProofStatus("Screenshot uploaded. Saving your task submission…");
     const {error:insertError} = await db.from("task_submissions").insert({
       user_id:currentUser.id,
       task_id:selectedProofTaskId,
@@ -610,10 +623,10 @@ async function uploadTaskProof() {
       throw insertError;
     }
     closeTaskProofModal();
-    message("Screenshot uploaded. Your task submission is awaiting administrator review.");
+    setTaskProofStatus("Submitted successfully. Your screenshot is saved and awaiting administrator review.");
     await loadMySubmissions();
   } catch(error) {
-    message("Submission failed: " + error.message);
+    setTaskProofStatus("Submission failed: " + (error?.message || "Unknown error. Please try again."),true);
   } finally {
     button.disabled = false;
     button.textContent = "UPLOAD & SUBMIT PROOF";
