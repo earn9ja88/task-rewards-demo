@@ -144,6 +144,19 @@ footer { text-align:center; color:var(--muted); padding:20px; font-size:12px; }
 </header>
 <main class="container">
 <div id="message" class="message"></div>
+<div id="proofUploadModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:10000;padding:18px;overflow:auto">
+  <div class="card" style="max-width:480px;margin:8vh auto">
+    <h2 class="title">📸 Upload Task Proof</h2>
+    <p class="muted">Choose a screenshot from your phone or take a photo. JPG, PNG or WebP · maximum 5 MB.</p>
+    <label for="taskProofFile">Screenshot / photo</label>
+    <input id="taskProofFile" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" style="padding:10px">
+    <img id="taskProofPreview" class="hidden" alt="Screenshot preview" style="width:100%;max-height:260px;object-fit:contain;border-radius:12px;margin:8px 0">
+    <label for="taskProofNotes">Additional details (optional)</label>
+    <textarea id="taskProofNotes" rows="3" placeholder="Add any details that help verify your task"></textarea>
+    <button class="primary" id="taskProofSubmitButton" onclick="uploadTaskProof()">UPLOAD & SUBMIT PROOF</button>
+    <button class="secondary" onclick="closeTaskProofModal()">CANCEL</button>
+  </div>
+</div>
 <section id="auth" class="card auth-card">
   <div id="loginForm">
     <h2>Welcome Back!</h2>
@@ -536,30 +549,92 @@ async function loadTasks() {
   }).join("") : "No tasks available right now.";
 }
 
-async function submitTask(id) {
-  const proof = prompt("Enter your proof of completion (evidence details or a public screenshot/link):");
-  if(proof === null) return;
-  if(proof.trim().length < 8) return message("Please provide meaningful proof before submitting.");
-  const {error} = await db.from("task_submissions").insert({
-    user_id:currentUser.id, task_id:id, proof:proof.trim(), status:"pending"
-  });
-  if(error) return message("Submission failed: " + error.message);
-  message("Proof submitted. Your task will be reviewed by an administrator.");
-  await loadMySubmissions();
+let selectedProofTaskId = null;
+
+function submitTask(id) {
+  if(!currentUser) return message("Please log in before submitting a task.");
+  selectedProofTaskId = id;
+  document.getElementById("taskProofFile").value = "";
+  document.getElementById("taskProofNotes").value = "";
+  document.getElementById("taskProofPreview").src = "";
+  document.getElementById("taskProofPreview").classList.add("hidden");
+  document.getElementById("proofUploadModal").classList.remove("hidden");
+}
+
+function closeTaskProofModal() {
+  document.getElementById("proofUploadModal").classList.add("hidden");
+  selectedProofTaskId = null;
+}
+
+document.addEventListener("change", event => {
+  if(event.target?.id !== "taskProofFile") return;
+  const file = event.target.files?.[0];
+  const preview = document.getElementById("taskProofPreview");
+  if(!file) { preview.classList.add("hidden"); return; }
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    event.target.value = "";
+    preview.classList.add("hidden");
+    return message("Choose a JPG, PNG or WebP image no larger than 5 MB.");
+  }
+  preview.src = URL.createObjectURL(file);
+  preview.classList.remove("hidden");
+});
+
+async function uploadTaskProof() {
+  const file = document.getElementById("taskProofFile").files?.[0];
+  const notes = document.getElementById("taskProofNotes").value.trim();
+  const button = document.getElementById("taskProofSubmitButton");
+  if(!selectedProofTaskId || !currentUser) return message("Please reopen the task and try again.");
+  if(!file) return message("Please choose a screenshot or take a photo before submitting.");
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    return message("Choose a JPG, PNG or WebP image no larger than 5 MB.");
+  }
+  button.disabled = true;
+  button.textContent = "UPLOADING...";
+  try {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+    const path = currentUser.id + "/" + selectedProofTaskId + "/" + Date.now() + "-" + safeName;
+    const {error:uploadError} = await db.storage.from("task-proofs").upload(path,file,{
+      contentType:file.type,upsert:false
+    });
+    if(uploadError) throw uploadError;
+    const {error:insertError} = await db.from("task_submissions").insert({
+      user_id:currentUser.id,
+      task_id:selectedProofTaskId,
+      proof:notes || "Screenshot uploaded",
+      proof_image_path:path,
+      status:"pending"
+    });
+    if(insertError) {
+      await db.storage.from("task-proofs").remove([path]);
+      throw insertError;
+    }
+    closeTaskProofModal();
+    message("Screenshot uploaded. Your task submission is awaiting administrator review.");
+    await loadMySubmissions();
+  } catch(error) {
+    message("Submission failed: " + error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "UPLOAD & SUBMIT PROOF";
+  }
 }
 
 async function loadMySubmissions() {
   const box = document.getElementById("mySubmissions");
-  const {data,error} = await db.from("task_submissions").select("id,proof,status").eq("user_id",currentUser.id).order("id",{ascending:false});
+  const {data,error} = await db.from("task_submissions").select("id,proof,proof_image_path,status").eq("user_id",currentUser.id).order("id",{ascending:false});
   if(error) { box.textContent = error.message; return; }
   const completed = data.filter(s => ["approved","completed"].includes(String(s.status).toLowerCase())).length;
   document.getElementById("completedTasks").textContent = completed;
-  box.innerHTML = data.length ? data.map(s => `
-    <div class="item">
-      <strong>Submission #${s.id}</strong>
-      <p style="margin-top:7px">${escapeHTML(s.proof)}</p>
-      <p style="color:#075b42;margin-top:7px;font-weight:bold">Status: ${escapeHTML(s.status)}</p>
-    </div>`).join("") : "No submissions yet.";
+  const rows = await Promise.all(data.map(async s => {
+    let imageHtml = "";
+    if(s.proof_image_path) {
+      const {data:img,error:imgError} = await db.storage.from("task-proofs").createSignedUrl(s.proof_image_path,3600);
+      if(!imgError && img?.signedUrl) imageHtml = `<img src="${escapeHTML(img.signedUrl)}" alt="Submitted task proof" style="display:block;width:100%;max-width:320px;max-height:260px;object-fit:contain;border-radius:12px;margin:9px 0">`;
+    }
+    return `<div class="item"><strong>Submission #${s.id}</strong><p style="margin-top:7px">${escapeHTML(s.proof)}</p>${imageHtml}<p style="color:#075b42;margin-top:7px;font-weight:bold">Status: ${escapeHTML(s.status)}</p></div>`;
+  }));
+  box.innerHTML = rows.length ? rows.join("") : "No submissions yet.";
 }
 
 async function loadTransactions() {
@@ -745,14 +820,16 @@ async function loadAdminSubmissions() {
   const box = document.getElementById("adminSubmissions");
   const {data,error} = await db.from("task_submissions").select("*").order("id",{ascending:false});
   if(error) { box.textContent = error.message; return; }
-  box.innerHTML = data.length ? data.map(s => `
-    <div class="item">
-      <strong>Submission #${s.id}</strong>
-      <p>User ID: ${escapeHTML(s.user_id)}</p>
-      <p>${escapeHTML(s.proof)}</p>
-      <p>Status: ${escapeHTML(s.status)}</p>
-      ${s.status === "pending" ? `<button onclick="approveSubmission(${s.id})">Approve</button>` : ""}
-    </div>`).join("") : "No submissions yet.";
+  const rows = await Promise.all(data.map(async s => {
+    let imageHtml = "";
+    if(s.proof_image_path) {
+      const {data:img,error:imgError} = await db.storage.from("task-proofs").createSignedUrl(s.proof_image_path,3600);
+      if(!imgError && img?.signedUrl) imageHtml = `<a href="${escapeHTML(img.signedUrl)}" target="_blank" rel="noopener">Open uploaded screenshot</a><img src="${escapeHTML(img.signedUrl)}" alt="Member task proof" style="display:block;width:100%;max-width:320px;max-height:280px;object-fit:contain;border-radius:12px;margin:9px 0">`;
+      else imageHtml = '<p class="muted">Screenshot could not be opened.</p>';
+    }
+    return `<div class="item"><strong>Submission #${s.id}</strong><p>User ID: ${escapeHTML(s.user_id)}</p><p>${escapeHTML(s.proof)}</p>${imageHtml}<p>Status: ${escapeHTML(s.status)}</p>${s.status === "pending" ? `<button onclick="approveSubmission(${s.id})">Approve</button>` : ""}</div>`;
+  }));
+  box.innerHTML = rows.length ? rows.join("") : "No submissions yet.";
 }
 
 // Keep password-recovery sessions on the password form instead of opening the dashboard.
